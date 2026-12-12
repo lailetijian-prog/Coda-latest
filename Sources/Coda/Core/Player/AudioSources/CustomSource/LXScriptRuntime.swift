@@ -201,7 +201,8 @@ final class LXScriptRuntime: @unchecked Sendable {
         }
         let setTimeout: @convention(block) (String, Int, Double) -> Void = { [weak self] key, id, delay in
             guard let self, key == self.key else { return }
-            self.queue.asyncAfter(deadline: .now() + .milliseconds(Int(min(max(0, delay), 600_000)))) { [weak self] in
+            let clamped = delay.isFinite ? min(max(0, delay), 600_000) : 0
+            self.queue.asyncAfter(deadline: .now() + .milliseconds(Int(clamped))) { [weak self] in
                 self?.callJS("timer", id)
             }
         }

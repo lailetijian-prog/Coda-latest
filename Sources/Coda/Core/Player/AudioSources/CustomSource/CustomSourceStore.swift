@@ -79,12 +79,52 @@ final class CustomSourceStore: ObservableObject {
            let stored = try? JSONDecoder().decode([CustomSource].self, from: data) {
             sources = Self.enabledFirst(stored)
         }
-        seedBundledSources()
+        // Deferred: seeding (and enabling the backup scripts) must not run
+        // during launch, when playback restore may already be resolving
+        // through custom sources. Coconut alone serves the first seconds;
+        // the backups join later, one at a time.
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            guard let self else { return }
+            self.seedBundledSources()
+            self.stageBundledBackups()
+        }
     }
 
     /// Bundled LX scripts, in priority order: coconut, then dujia, then fish.
     private static let bundledScripts = ["coconut", "dujia", "fish"]
-    private static let seededKey = "customSources.bundledLXSeeded.v1"
+    private static let bundledNames = ["椰子音源", "独家音源", "fish_music"]
+    private static let seededKey = "customSources.bundledLXSeeded.v2"
+
+    /// One-time repair for installs seeded by v1 (all three enabled at
+    /// launch, which crashed seconds after opening): keep coconut enabled,
+    /// hold the backups back, then enable them staggered. Runs once; after
+    /// that the user's own enable/disable choices stick.
+    private func stageBundledBackups() {
+        let defaults = UserDefaults.standard
+        let stagedKey = "customSources.bundledLXStaged.v1"
+        if !defaults.bool(forKey: stagedKey) {
+            defaults.set(true, forKey: stagedKey)
+            var changed = false
+            for index in sources.indices where Self.bundledNames.dropFirst().contains(sources[index].name) && sources[index].isEnabled {
+                sources[index].isEnabled = false
+                changed = true
+            }
+            if changed {
+                sources = Self.enabledFirst(sources)
+                save()
+            }
+        }
+        Task { @MainActor [weak self] in
+            for name in Self.bundledNames.dropFirst() {
+                try? await Task.sleep(for: .seconds(20))
+                guard let self else { return }
+                if let source = self.sources.first(where: { $0.name == name && !$0.isEnabled }) {
+                    self.setEnabled(source.id, true)
+                }
+            }
+        }
+    }
 
     /// First launch only: import the bundled scripts (skipping any the user
     /// already has by name) and put them at the front in priority order.
@@ -223,10 +263,10 @@ final class CustomSourceStore: ObservableObject {
 
     /// Loads every enabled script so the settings page can show what each offers.
     func loadEnabled() async {
-        await withTaskGroup(of: Void.self) { group in
-            for source in enabledSources where runtimes[source.id] == nil && loading[source.id] == nil {
-                group.addTask { _ = try? await self.capabilities(of: source.id) }
-            }
+        // Serial: evaluating several large obfuscated scripts in parallel
+        // JSContexts spikes memory/CPU right after launch.
+        for source in enabledSources where runtimes[source.id] == nil && loading[source.id] == nil {
+            _ = try? await capabilities(of: source.id)
         }
     }
 
@@ -337,6 +377,8 @@ final class CustomSourceStore: ObservableObject {
     private func save() {
         do {
             let data = try JSONEncoder().encode(sources)
+            try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(),
+                                                    withIntermediateDirectories: true)
             try data.write(to: fileURL, options: .atomic)
         } catch {
             Self.log.error("save error=\(error.localizedDescription, privacy: .public)")
