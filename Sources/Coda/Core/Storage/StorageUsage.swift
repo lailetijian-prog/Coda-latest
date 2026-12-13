@@ -102,8 +102,8 @@ actor StorageUsageReader {
 
     func read(audioFiles: [AudioStorageFile]) -> StorageUsageSnapshot {
         var snapshot = StorageUsageSnapshot()
-        if let values = try? volumeURL.resourceValues(forKeys: [.volumeTotalCapacityKey, .volumeAvailableCapacityKey]),
-           let total = values.volumeTotalCapacity, let available = values.volumeAvailableCapacity, total > 0 {
+        if let values = try? volumeURL.resourceValues(forKeys: [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey]),
+           let total = values.volumeTotalCapacity, let available = values.volumeAvailableCapacityForImportantUsage, total > 0 {
             snapshot.device = .init(total: Int64(total), available: Int64(available))
         }
         let assets = Dictionary(audioFiles.map { ($0.url.standardizedFileURL.path, $0) }, uniquingKeysWith: { first, _ in first })
