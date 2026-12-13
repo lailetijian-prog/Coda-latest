@@ -84,10 +84,9 @@ final class CustomSourceStore: ObservableObject {
         // through custom sources. Coconut alone serves the first seconds;
         // the backups join later, one at a time.
         Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(3))
+            try? await Task.sleep(for: .seconds(10))
             guard let self else { return }
             self.seedBundledSources()
-            self.stageBundledBackups()
         }
     }
 
