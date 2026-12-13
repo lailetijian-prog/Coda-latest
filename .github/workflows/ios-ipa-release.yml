@@ -1,0 +1,30 @@
+name: iOS IPA Release
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  ipa:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch binary assets from upstream
+        run: |
+          git clone --depth 1 https://github.com/Wow-CaiCai/Coda /tmp/upstream
+          cd /tmp/upstream && find Sources ios Scripts -type f \( -name '*.png' -o -name '*.bin' \) -exec sh -c 'mkdir -p "$GITHUB_WORKSPACE/$(dirname "$1")"; cp "$1" "$GITHUB_WORKSPACE/$1"' _ {} \;
+      - name: Build unsigned iOS IPA
+        run: |
+          set -o pipefail
+          xcodebuild -workspace ios/CodaIOS.xcworkspace -scheme CodaIOS -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/ios-dd" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build 2>&1 | tee "$RUNNER_TEMP/build.log" || { grep -E "error:" "$RUNNER_TEMP/build.log" | head -30 | while IFS= read -r l; do echo "::error::$l"; done; exit 65; }
+          APP="$RUNNER_TEMP/ios-dd/Build/Products/Release-iphoneos/CodaIOS.app"
+          mkdir -p "$RUNNER_TEMP/payload/Payload"
+          cp -R "$APP" "$RUNNER_TEMP/payload/Payload/"
+          (cd "$RUNNER_TEMP/payload" && zip -qry "$GITHUB_WORKSPACE/Coda-iOS.ipa" Payload)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Coda-iOS-ipa
+          path: Coda-iOS.ipa
+      - name: Publish IPA to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "ipa-${{ github.run_number }}" Coda-iOS.ipa --repo "${{ github.repository }}" --title "Coda iOS IPA ${{ github.run_number }}" --notes "Unsigned iOS IPA build ${{ github.run_number }}" || gh release upload "ipa-${{ github.run_number }}" Coda-iOS.ipa --repo "${{ github.repository }}" --clobber
