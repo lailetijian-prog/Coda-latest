@@ -173,6 +173,7 @@ final class ExploreCategoryModel: ObservableObject {
                     guard generation == request else { continue }
                     switch result {
                     case .success(let page):
+                        guard rounds.indices.contains(round) else { continue }
                         rounds[round][key] = page.playlists
                         states[key]?.next = page.next
                         mix()

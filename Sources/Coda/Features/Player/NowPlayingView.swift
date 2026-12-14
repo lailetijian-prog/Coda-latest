@@ -1435,7 +1435,7 @@ private struct PortraitTwoLineLyrics: View {
     @ObservedObject private var cursor = PlayerService.shared.lyricsCursor
 
     var body: some View {
-        let lines = player.lyrics?.synchronizedLines ?? []
+        let lines = cursor.lines // cached by the cursor; recomputing synchronizedLines per render stalls the main thread
         let index = cursor.activeIndex
         let current = index.flatMap { lines.indices.contains($0) ? lines[$0] : nil }
         let nextIndex = (index ?? -1) + 1

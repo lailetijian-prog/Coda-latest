@@ -1,5 +1,8 @@
 import Foundation
 import os.log
+#if os(iOS)
+import UIKit
+#endif
 
 /// One imported LX Music custom-source script.
 struct CustomSource: Codable, Identifiable, Hashable, Sendable {
@@ -83,6 +86,14 @@ final class CustomSourceStore: ObservableObject {
         // during launch, when playback restore may already be resolving
         // through custom sources. Coconut alone serves the first seconds;
         // the backups join later, one at a time.
+        #if os(iOS)
+        // Large obfuscated LX scripts keep big JSContexts resident; under
+        // memory pressure (Explore shelves, source picker) iOS jetsams the
+        // app. Drop runtimes on warning; they reload on next use.
+        NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.purgeRuntimes() }
+        }
+        #endif
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(30))
             guard let self else { return }
@@ -365,6 +376,10 @@ final class CustomSourceStore: ObservableObject {
             RunLog.error(.source, "音源 \(source.name) 加载失败：\(RunLog.describe(error))")
             throw error
         }
+    }
+
+    private func purgeRuntimes() {
+        for id in Array(runtimes.keys) { unload(id) }
     }
 
     private func unload(_ id: String) {

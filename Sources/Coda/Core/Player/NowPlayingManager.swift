@@ -196,7 +196,7 @@ final class NowPlayingManager {
             try? await Task.sleep(for: .seconds(2))
             while !Task.isCancelled {
                 self?.refreshIslandLine()
-                try? await Task.sleep(for: .milliseconds(500))
+                try? await Task.sleep(for: .seconds(1))
             }
         }
     }

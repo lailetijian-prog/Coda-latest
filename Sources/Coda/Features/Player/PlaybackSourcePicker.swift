@@ -366,7 +366,7 @@ struct PlaybackSourcePicker: View {
 
     private func loadPlatforms() async {
         let ids = platformIDs
-        platforms = Dictionary(uniqueKeysWithValues: ids.map { ($0, PlatformState.loading) })
+        platforms = Dictionary(ids.map { ($0, PlatformState.loading) }, uniquingKeysWith: { first, _ in first })
         await withTaskGroup(of: (AudioSourceID, PlatformState).self) { group in
             for id in ids {
                 group.addTask {
