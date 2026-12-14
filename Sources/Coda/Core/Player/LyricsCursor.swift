@@ -19,7 +19,7 @@ final class LyricsCursor: ObservableObject {
     /// The caller's lyrics revision; when given, it replaces comparing the
     /// whole lyrics on every clock sample.
     private var lyricsRevision: UInt?
-    private var lines: [TimedLyricLine] = []
+    private(set) var lines: [TimedLyricLine] = []
     private var indicesByID: [String: Int] = [:]
     private var rate: Double = 0
     private var duration: TimeInterval = 0
