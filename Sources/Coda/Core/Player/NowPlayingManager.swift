@@ -15,6 +15,8 @@ final class NowPlayingManager {
     private var trackArtist = ""
     private var lastIslandLine: String?
     private var islandTask: Task<Void, Never>?
+    private var islandLines: [TimedLyricLine] = []
+    private var islandLinesKey = ""
 
     private init() {}
 
@@ -186,23 +188,38 @@ final class NowPlayingManager {
     /// "name · artist" in the artist field, updating only on line change.
     private func startIslandLyricsLoop() {
         islandTask?.cancel()
+        islandLines = []
+        islandLinesKey = ""
         islandTask = Task { [weak self] in
+            // Let launch/restore settle first; the loop must never compete
+            // with startup work on the main actor.
+            try? await Task.sleep(for: .seconds(2))
             while !Task.isCancelled {
                 self?.refreshIslandLine()
-                try? await Task.sleep(for: .milliseconds(400))
+                try? await Task.sleep(for: .milliseconds(500))
             }
         }
     }
 
     private func refreshIslandLine() {
         #if os(iOS)
-        guard !info.isEmpty, let player else { return }
+        guard !info.isEmpty, let player, player.isPlaying else { return }
         var line: String?
         if SettingsManager.shared.islandLyricsEnabled,
-           let lyrics = player.lyrics,
-           let idx = lyrics.activeIndex(at: player.livePlaybackTime + player.lyricsTimeOffset) {
-            let text = lyrics.synchronizedLines[idx].text.trimmingCharacters(in: .whitespaces)
-            if !text.isEmpty { line = text }
+           let lyrics = player.lyrics {
+            // Cache the synchronized lines: recomputing them (and the
+            // active index) from scratch twice per tick is wasteful and
+            // can stall the main thread on word-timed lyrics.
+            let key = "\(trackName)|\(lyrics.lines.count)|\(lyrics.timeline?.count ?? -1)"
+            if key != islandLinesKey {
+                islandLinesKey = key
+                islandLines = lyrics.synchronizedLines
+            }
+            if let idx = player.lyricsCursor.activeIndex,
+               islandLines.indices.contains(idx) {
+                let text = islandLines[idx].text.trimmingCharacters(in: .whitespaces)
+                if !text.isEmpty { line = text }
+            }
         }
         guard line != lastIslandLine else { return }
         lastIslandLine = line

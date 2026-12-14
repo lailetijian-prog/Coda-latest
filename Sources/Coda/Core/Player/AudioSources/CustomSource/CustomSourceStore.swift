@@ -84,7 +84,7 @@ final class CustomSourceStore: ObservableObject {
         // through custom sources. Coconut alone serves the first seconds;
         // the backups join later, one at a time.
         Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(10))
+            try? await Task.sleep(for: .seconds(30))
             guard let self else { return }
             self.seedBundledSources()
         }
@@ -132,6 +132,10 @@ final class CustomSourceStore: ObservableObject {
         let defaults = UserDefaults.standard
         guard !defaults.bool(forKey: Self.seededKey) else { return }
         defaults.set(true, forKey: Self.seededKey)
+        // Existing installs already have their sources (possibly with the
+        // backups deliberately deleted): never re-seed over them, which
+        // would re-import and evaluate large scripts after launch.
+        guard sources.isEmpty else { return }
         let bundle = Bundle.main.url(forResource: "Coda_CodaCore", withExtension: "bundle")
             .flatMap(Bundle.init(url:)) ?? .module
         var seededNames: [String] = []
