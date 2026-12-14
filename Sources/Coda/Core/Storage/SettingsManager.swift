@@ -235,10 +235,9 @@ final class SettingsManager: ObservableObject {
             "settings.automixTransitions", "settings.automixOrder",
             "settings.loudnessCompensation", "settings.audioCacheLimit",
         ]
-        #if os(macOS)
-        static let outputDevice = "settings.outputDeviceUID"
-        #endif
         #if os(iOS)
+        static let motionCover = "settings.motionCover"
+        static let islandLyrics = "settings.islandLyrics"
         static let keepNowPlayingAwake = "settings.keepNowPlayingAwake"
         static let mixWithOtherApps = "settings.mixWithOtherApps"
         static let shakeToRotate = "settings.shakeToRotate"
@@ -449,15 +448,6 @@ final class SettingsManager: ObservableObject {
     @Published var automixEnabled: Bool {
         didSet { RunLog.setting("AutoMix", oldValue, automixEnabled); UserDefaults.standard.set(automixEnabled, forKey: Keys.automix) }
     }
-    #if os(macOS)
-
-    /// CoreAudio UID of the chosen output device; "" follows the system
-    /// default. UID rather than the numeric AudioDeviceID, which is not
-    /// stable across launches. Written by `AudioOutputController`.
-    @Published var outputDeviceUID: String {
-        didSet { RunLog.setting("输出设备", oldValue.isEmpty ? "跟随系统" : "已指定", outputDeviceUID.isEmpty ? "跟随系统" : "已指定"); UserDefaults.standard.set(outputDeviceUID, forKey: Keys.outputDevice) }
-    }
-    #endif
 
     #if os(iOS)
     /// Keep the screen from auto-locking while the now-playing page is shown.
@@ -469,6 +459,18 @@ final class SettingsManager: ObservableObject {
     /// app as the Now Playing app, so the lock screen and CarPlay lose the song.
     @Published var mixWithOtherApps: Bool {
         didSet { RunLog.setting("与其他应用同时播放", oldValue, mixWithOtherApps); UserDefaults.standard.set(mixWithOtherApps, forKey: Keys.mixWithOtherApps) }
+    }
+
+    /// Match albums with Apple Music's motion artwork and fill the iPhone
+    /// player's artwork page with it. Experimental, so off until chosen.
+    /// Show the current lyric line in the system Now Playing title
+    /// (Dynamic Island expanded view / lock screen). Default on.
+    @Published var islandLyricsEnabled: Bool {
+        didSet { RunLog.setting("岛上歌词", oldValue, islandLyricsEnabled); UserDefaults.standard.set(islandLyricsEnabled, forKey: Keys.islandLyrics) }
+    }
+
+    @Published var motionCoverEnabled: Bool {
+        didSet { RunLog.setting("动态封面", oldValue, motionCoverEnabled); UserDefaults.standard.set(motionCoverEnabled, forKey: Keys.motionCover) }
     }
 
     /// Shake the device to flip between portrait and landscape, even with
@@ -559,12 +561,11 @@ final class SettingsManager: ObservableObject {
         showDesktopLyrics = defaults.object(forKey: Keys.desktopLyrics) as? Bool ?? false
         automixEnabled = defaults.object(forKey: Keys.automix) as? Bool ?? false
         Keys.legacyAutoMixKeys.forEach(defaults.removeObject(forKey:))
-        #if os(macOS)
-        outputDeviceUID = defaults.string(forKey: Keys.outputDevice) ?? ""
-        #endif
         #if os(iOS)
         keepNowPlayingAwake = defaults.bool(forKey: Keys.keepNowPlayingAwake)
         mixWithOtherApps = defaults.bool(forKey: Keys.mixWithOtherApps)
+        motionCoverEnabled = defaults.bool(forKey: Keys.motionCover)
+        islandLyricsEnabled = defaults.object(forKey: Keys.islandLyrics) as? Bool ?? true
         shakeToRotate = defaults.bool(forKey: Keys.shakeToRotate)
         #endif
         desktopLyricsCentered = defaults.object(forKey: Keys.desktopLyricsCentered) as? Bool ?? false

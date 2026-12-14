@@ -11,6 +11,10 @@ final class NowPlayingManager {
     private var artworkTask: Task<Void, Never>?
     private var playbackStateCancellables: Set<AnyCancellable> = []
     private var info: [String: Any] = [:]
+    private var trackName = ""
+    private var trackArtist = ""
+    private var lastIslandLine: String?
+    private var islandTask: Task<Void, Never>?
 
     private init() {}
 
@@ -135,6 +139,10 @@ final class NowPlayingManager {
     }
 
     func updateMetadata(for track: Track, duration: TimeInterval) {
+        trackName = track.name
+        trackArtist = track.artistNames
+        lastIslandLine = nil
+        startIslandLyricsLoop()
         info = [
             MPMediaItemPropertyTitle: track.name,
             MPMediaItemPropertyArtist: track.artistNames,
@@ -174,7 +182,45 @@ final class NowPlayingManager {
         MPNowPlayingInfoCenter.default().playbackState = rate > 0 ? .playing : .paused
     }
 
+    /// Island lyrics: put the current lyric line in the title field and
+    /// "name · artist" in the artist field, updating only on line change.
+    private func startIslandLyricsLoop() {
+        islandTask?.cancel()
+        islandTask = Task { [weak self] in
+            while !Task.isCancelled {
+                self?.refreshIslandLine()
+                try? await Task.sleep(for: .milliseconds(400))
+            }
+        }
+    }
+
+    private func refreshIslandLine() {
+        #if os(iOS)
+        guard !info.isEmpty, let player else { return }
+        var line: String?
+        if SettingsManager.shared.islandLyricsEnabled,
+           let lyrics = player.lyrics,
+           let idx = lyrics.activeIndex(at: player.livePlaybackTime + player.lyricsTimeOffset) {
+            let text = lyrics.synchronizedLines[idx].text.trimmingCharacters(in: .whitespaces)
+            if !text.isEmpty { line = text }
+        }
+        guard line != lastIslandLine else { return }
+        lastIslandLine = line
+        if let line {
+            info[MPMediaItemPropertyTitle] = line
+            info[MPMediaItemPropertyArtist] = "\(trackName) · \(trackArtist)"
+        } else {
+            info[MPMediaItemPropertyTitle] = trackName
+            info[MPMediaItemPropertyArtist] = trackArtist
+        }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        #endif
+    }
+
     func clear() {
+        islandTask?.cancel()
+        islandTask = nil
+        lastIslandLine = nil
         artworkTask?.cancel()
         artworkTask = nil
         info = [:]
