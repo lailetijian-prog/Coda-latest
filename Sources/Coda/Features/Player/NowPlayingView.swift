@@ -495,13 +495,12 @@ struct NowPlayingView: View {
             .allowsHitTesting(!showsArtwork)
             .accessibilityHidden(showsArtwork)
 
-            portraitArtworkContent(width: width)
+            freshPortraitPlayerContent(width: width)
                 .offset(y: showsArtwork || reducePlayerMotion ? 0 : -300)
                 .opacity(showsArtwork ? 1 : 0)
                 .allowsHitTesting(showsArtwork)
                 .accessibilityHidden(!showsArtwork)
-                .animation(reducePlayerMotion ? nil : PortraitPageMotion.smooth(
-                    duration: showsArtwork ? 0.22 : 0.24).delay(showsArtwork ? 0.07 : 0), value: showsArtwork)
+                .animation(reducePlayerMotion ? nil : .easeInOut(duration: 0.22), value: showsArtwork)
 
             // One controls tree remains in place for both content presentations.
             Group {
@@ -522,27 +521,7 @@ struct NowPlayingView: View {
             .accessibilityHidden(showsFullControls && portraitControlsCollapsed)
         }
         .frame(width: width)
-        .background {
-            portraitArtworkContent(width: width, measuresArtwork: true)
-                .hidden()
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
-        .overlay {
-            portraitSharedArtwork(expanded: showsArtwork, headerLeading: (width - contentWidth) / 2)
-        }
-        .coordinateSpace(name: "NowPlayingPortraitArtwork")
-        .onPreferenceChange(PortraitArtworkFrameKey.self) { frame in
-            guard frame.width > 0, frame.height > 0,
-                  frame.minX.isFinite, frame.minY.isFinite,
-                  frame.width.isFinite, frame.height.isFinite else { return }
-            if abs(frame.minX - portraitArtworkPageFrame.minX) > 0.5
-                || abs(frame.minY - portraitArtworkPageFrame.minY) > 0.5
-                || abs(frame.width - portraitArtworkPageFrame.width) > 0.5
-                || abs(frame.height - portraitArtworkPageFrame.height) > 0.5 {
-                portraitArtworkPageFrame = frame
-            }
-        }
+
         .padding(.top, UIDevice.current.userInterfaceIdiom == .pad ? 64 : 34)
         .padding(.bottom, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -587,6 +566,49 @@ struct NowPlayingView: View {
             portraitLyricsEntrancePresented = true
         }
         .accessibilityIdentifier("portraitNowPlaying")
+    }
+
+    /// Independent portrait cover-page composition.
+    /// The cover is sized from the available vertical space; two lyric rows are
+    /// reserved below it, followed by track metadata and the existing controls.
+    private func freshPortraitPlayerContent(width: CGFloat) -> some View {
+        GeometryReader { geometry in
+            let controlWidth = portraitControlsWidth(availableWidth: width)
+            let metrics = ControlMetrics(width: controlWidth)
+            let controlsHeight = metrics.totalHeight + metrics.progressGap
+                + metrics.transportGap + metrics.utilityGap
+            let lyricHeight: CGFloat = 70
+            let metadataHeight = max(72, iPadMetadataHeight)
+            let verticalGaps: CGFloat = 30
+            let availableForCover = geometry.size.height - controlsHeight
+                - lyricHeight - metadataHeight - verticalGaps
+            let coverSize = max(120, min(width * 0.82, availableForCover))
+            VStack(spacing: 0) {
+                Spacer(minLength: 0)
+                artworkView(size: coverSize, cornerRadius: 18, swipesTracks: true)
+                    .frame(width: coverSize, height: coverSize)
+                FreshPortraitLyricPair()
+                    .frame(width: controlWidth, height: lyricHeight)
+                    .padding(.top, 14)
+                NowPlayingTrackInfoRow(
+                    onOpenDestination: openTrackDestination,
+                    largeMetadata: true,
+                    usesPortraitHeaderSizing: true,
+                    movesMoreToDeviceRow: true,
+                    showsMoreBesideFavorite: true,
+                    metadataWidth: max(0, controlWidth - portraitMetadataActionsWidth),
+                    onAddToPlaylist: togglePlaylistPanel
+                )
+                .frame(width: controlWidth, alignment: .leading)
+                .frame(minHeight: metadataHeight)
+                .padding(.top, 12)
+                .padding(.bottom, 10)
+                Spacer(minLength: 0)
+                Color.clear.frame(height: controlsHeight)
+            }
+            .frame(width: width, height: geometry.size.height)
+        }
+        .accessibilityIdentifier("freshPortraitPlayerContent")
     }
 
     /// Artwork occupies the space above metadata and the same playback controls.
@@ -1464,6 +1486,40 @@ private struct PortraitTwoLineLyrics: View {
     private func displayText(_ line: TimedLyricLine?) -> String {
         guard let line, !line.text.isEmpty else { return "♪" }
         return line.text
+    }
+}
+#endif
+
+#if os(iOS)
+/// Minimal two-row lyric display owned by the fresh portrait player layout.
+private struct FreshPortraitLyricPair: View {
+    @EnvironmentObject private var player: PlayerService
+    @ObservedObject private var cursor = PlayerService.shared.lyricsCursor
+
+    var body: some View {
+        let rows = cursor.lines
+        let currentIndex = cursor.activeIndex
+        let current = currentIndex.flatMap { rows.indices.contains($0) ? rows[$0] : nil }
+        let nextIndex = (currentIndex ?? -1) + 1
+        let next = rows.indices.contains(nextIndex) ? rows[nextIndex] : nil
+        VStack(spacing: 7) {
+            lyricText(current, primary: true)
+            lyricText(next, primary: false)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .multilineTextAlignment(.center)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel([current?.text, next?.text].compactMap { $0 }.joined(separator: ", "))
+    }
+
+    @ViewBuilder
+    private func lyricText(_ line: TimedLyricLine?, primary: Bool) -> some View {
+        Text(line?.text.isEmpty == false ? line!.text : (player.lyrics == nil ? "正在加载歌词…" : "♪"))
+            .font(primary ? .system(size: 17, weight: .semibold) : .system(size: 14, weight: .regular))
+            .foregroundStyle(.white.opacity(primary ? 0.96 : 0.58))
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .frame(maxWidth: .infinity)
     }
 }
 #endif
