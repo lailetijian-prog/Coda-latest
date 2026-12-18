@@ -1,5 +1,8 @@
 name: iOS IPA
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
 jobs:
   ipa:
     runs-on: macos-26
