@@ -575,14 +575,13 @@ struct NowPlayingView: View {
         GeometryReader { geometry in
             let controlWidth = portraitControlsWidth(availableWidth: width)
             let metrics = ControlMetrics(width: controlWidth)
-            let controlsHeight = metrics.totalHeight + metrics.progressGap
-                + metrics.transportGap + metrics.utilityGap
+            let controlsHeight = metrics.totalHeight
             let lyricHeight: CGFloat = 70
             let metadataHeight = max(72, iPadMetadataHeight)
             let verticalGaps: CGFloat = 30
             let availableForCover = geometry.size.height - controlsHeight
                 - lyricHeight - metadataHeight - verticalGaps
-            let coverSize = max(120, min(width * 0.82, availableForCover))
+            let coverSize = max(0, min(width * 0.82, availableForCover))
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
                 artworkView(size: coverSize, cornerRadius: 18, swipesTracks: true)
