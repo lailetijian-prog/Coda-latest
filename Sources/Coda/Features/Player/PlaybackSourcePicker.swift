@@ -136,7 +136,13 @@ struct PlaybackSourcePicker: View {
         #if os(macOS)
         .frame(minWidth: 520, idealWidth: 560, minHeight: 560, idealHeight: 680)
         #endif
-        .task { reloadOfficial() }
+        .task {
+            // Keep both lookups in the view's task lifetime. The old detached
+            // Tasks could keep resolving platforms after the picker was closed.
+            await loadOfficial()
+            guard !Task.isCancelled else { return }
+            await loadPlatforms()
+        }
         .task { await loadLocal() }
         .task(id: bitrateKey) { await measureBitrate() }
         .onDisappear { search.cancel() }
@@ -599,12 +605,6 @@ struct PlaybackSourcePicker: View {
     }
 
     // MARK: - Actions
-
-    /// The platforms are asked on every open; they count against no quota.
-    private func reloadOfficial() {
-        Task { await loadOfficial() }
-        Task { await loadPlatforms() }
-    }
 
     private func apply(_ best: Best) {
         switch best {
