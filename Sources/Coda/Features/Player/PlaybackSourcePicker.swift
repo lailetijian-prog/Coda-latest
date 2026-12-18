@@ -367,19 +367,18 @@ struct PlaybackSourcePicker: View {
     private func loadPlatforms() async {
         let ids = platformIDs
         platforms = Dictionary(ids.map { ($0, PlatformState.loading) }, uniquingKeysWith: { first, _ in first })
-        await withTaskGroup(of: (AudioSourceID, PlatformState).self) { group in
-            for id in ids {
-                group.addTask {
-                    do {
-                        return (id, .loaded(try await AudioSourceResolver.qualityOptions(for: track, source: id)))
-                    } catch {
-                        return (id, .restricted(error.localizedDescription))
-                    }
-                }
-            }
-            for await (id, state) in group {
+        // Query enabled platforms one at a time. The picker still checks
+        // every platform, but avoids retaining many resolver/network tasks
+        // and response buffers at the same time.
+        for id in ids {
+            guard !Task.isCancelled else { return }
+            do {
+                let options = try await AudioSourceResolver.qualityOptions(for: track, source: id)
                 guard !Task.isCancelled else { return }
-                platforms[id] = state
+                platforms[id] = .loaded(options)
+            } catch {
+                guard !Task.isCancelled else { return }
+                platforms[id] = .restricted(error.localizedDescription)
             }
         }
     }
