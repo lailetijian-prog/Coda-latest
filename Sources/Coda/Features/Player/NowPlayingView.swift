@@ -615,7 +615,11 @@ struct NowPlayingView: View {
                             }
                         }
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    // Keep the hit-test and swipe region on the artwork itself.
+                    // Expanding this view to the full remaining height lets a
+                    // vertical drag on lyrics/metadata be mistaken for a track swipe.
+                    .frame(width: coverSize, height: coverSize)
+                    .frame(maxWidth: .infinity)
                 if showsTwoLineLyrics {
                     PortraitTwoLineLyrics()
                         .frame(width: controlsWidth, height: 64)
