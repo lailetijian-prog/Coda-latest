@@ -230,17 +230,25 @@ final class DownloadSourceSearch: ObservableObject {
 
     /// Asks one row's script, platform and tier: one request.
     func query(_ pin: CustomSourcePin) {
-        guard !querying.contains(Self.key(pin)) else { return }
+        // Do not let rapid taps start several large LX JavaScript runtimes
+        // and network requests at once.
+        guard !isSearching, !querying.contains(Self.key(pin)) else { return }
         tasks.append(Task { [weak self] in _ = await self?.ask(pin) })
     }
 
     /// Asks every row without an answer, each platform stopping at its first
     /// tier that answers unless every tier is wanted.
     func start() {
-        for script in store.enabledSources {
-            let id = script.id
-            tasks.append(Task { [weak self] in await self?.askRemaining(sourceID: id) })
-        }
+        guard !isSearching else { return }
+        // Load and query enabled scripts in list order. A single batch keeps
+        // JSContexts and their platform requests from multiplying together.
+        tasks.append(Task { [weak self] in
+            guard let self else { return }
+            for script in self.store.enabledSources {
+                guard !Task.isCancelled else { return }
+                await self.askRemaining(sourceID: script.id)
+            }
+        })
     }
 
     func cancel() {
@@ -266,10 +274,11 @@ final class DownloadSourceSearch: ObservableObject {
             guard loadFailures[sourceID] == nil else { return }
         }
         guard let platforms = sources.first(where: { $0.id == sourceID })?.platforms else { return }
-        await withTaskGroup(of: Void.self) { group in
-            for platform in platforms {
-                group.addTask { [weak self] in await self?.askRemaining(sourceID: sourceID, platform: platform.code) }
-            }
+        // One script at a time, and one platform within that script at a
+        // time. All declared platforms and tiers remain available.
+        for platform in platforms {
+            guard !Task.isCancelled else { return }
+            await askRemaining(sourceID: sourceID, platform: platform.code)
         }
     }
 
