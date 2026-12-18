@@ -98,6 +98,10 @@ final class CustomSourceStore: ObservableObject {
             try? await Task.sleep(for: .seconds(30))
             guard let self else { return }
             self.seedBundledSources()
+            // Apply the one-time memory-safety staging after seeding. Existing
+            // installs already have their sources here; fresh installs have
+            // just imported them. Calling this before seeding would miss them.
+            self.stageBundledBackups()
         }
     }
 
