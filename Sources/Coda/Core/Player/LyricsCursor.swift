@@ -19,7 +19,7 @@ final class LyricsCursor: ObservableObject {
     /// The caller's lyrics revision; when given, it replaces comparing the
     /// whole lyrics on every clock sample.
     private var lyricsRevision: UInt?
-    private(set) var lines: [TimedLyricLine] = []
+    @Published private(set) var lines: [TimedLyricLine] = []
     private var indicesByID: [String: Int] = [:]
     private var rate: Double = 0
     private var duration: TimeInterval = 0
@@ -51,7 +51,12 @@ final class LyricsCursor: ObservableObject {
             self.lyrics = lyrics
             lyricsRevision = revision
             lines = lyrics?.synchronizedLines ?? []
-            indicesByID = Dictionary(uniqueKeysWithValues: lines.enumerated().map { ($0.element.id, $0.offset) })
+            // Prefer the first occurrence if a provider returns duplicate IDs.
+            // Dictionary(uniqueKeysWithValues:) traps on duplicates and would crash playback.
+            indicesByID = Dictionary(
+                lines.enumerated().map { ($0.element.id, $0.offset) },
+                uniquingKeysWith: { first, _ in first }
+            )
             lastNextTransitionTime = nil
         }
         // The engine reports whole render blocks, so samples jitter around the
