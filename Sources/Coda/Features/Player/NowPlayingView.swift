@@ -584,7 +584,8 @@ struct NowPlayingView: View {
             let coverSize = max(0, min(width * 0.82, availableForCover))
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
-                artworkView(size: coverSize, cornerRadius: 18, swipesTracks: true)
+                artworkView(size: coverSize, cornerRadius: 18, swipesTracks: true,
+                                surfaceHidden: motionCover.isReady(for: player.currentTrack))
                     .frame(width: coverSize, height: coverSize)
                 FreshPortraitLyricPair()
                     .frame(width: controlWidth, height: lyricHeight)
@@ -1326,23 +1327,23 @@ struct NowPlayingView: View {
     // MARK: - Views
 
     private func artworkView(size: CGFloat, cornerRadius: CGFloat? = nil,
-                             swipesTracks: Bool = false) -> some View {
+                             swipesTracks: Bool = false, surfaceHidden: Bool = false) -> some View {
         Group {
             #if os(iOS)
             if swipesTracks, player.currentTrack != nil {
-                swipeableArtwork(size: size, cornerRadius: cornerRadius)
+                swipeableArtwork(size: size, cornerRadius: cornerRadius, surfaceHidden: surfaceHidden)
             } else {
-                tappableArtwork(size: size, cornerRadius: cornerRadius)
+                tappableArtwork(size: size, cornerRadius: cornerRadius, surfaceHidden: surfaceHidden)
             }
             #else
-            tappableArtwork(size: size, cornerRadius: cornerRadius)
+            tappableArtwork(size: size, cornerRadius: cornerRadius, surfaceHidden: surfaceHidden)
             #endif
         }
     }
 
     #if os(iOS)
     /// Landscape artwork: swipe left/right to skip, tap to open the album.
-    private func swipeableArtwork(size: CGFloat, cornerRadius: CGFloat?) -> some View {
+    private func swipeableArtwork(size: CGFloat, cornerRadius: CGFloat?, surfaceHidden: Bool = false) -> some View {
         let album = player.currentTrack?.album
         let opensAlbum = album.map { $0.id != 0 && !$0.name.isEmpty } ?? false
         let canGoPrevious = PlaybackAdvancePlan.previousIndex(
@@ -1355,7 +1356,7 @@ struct NowPlayingView: View {
             onPrevious: { player.previous() },
             onNext: { player.next() }
         ) {
-            artworkSurface(size: size, cornerRadius: cornerRadius)
+            artworkSurface(size: size, cornerRadius: cornerRadius, surfaceHidden: surfaceHidden)
         }
         .accessibilityLabel(opensAlbum ? "打开专辑：\(album?.name ?? "")" : "专辑封面")
         .accessibilityHint("左右滑动切换上一首或下一首")
@@ -1363,24 +1364,24 @@ struct NowPlayingView: View {
     #endif
 
     @ViewBuilder
-    private func tappableArtwork(size: CGFloat, cornerRadius: CGFloat?) -> some View {
+    private func tappableArtwork(size: CGFloat, cornerRadius: CGFloat?, surfaceHidden: Bool = false) -> some View {
         Group {
             if let album = player.currentTrack?.album, album.id != 0, !album.name.isEmpty {
                 Button {
                     openTrackDestination(.album(album.id))
                 } label: {
-                    artworkSurface(size: size, cornerRadius: cornerRadius)
+                    artworkSurface(size: size, cornerRadius: cornerRadius, surfaceHidden: surfaceHidden)
                 }
                 .buttonStyle(.plain)
                 .noFocusRing()
                 .accessibilityLabel("打开专辑：\(album.name)")
             } else {
-                artworkSurface(size: size, cornerRadius: cornerRadius)
+                artworkSurface(size: size, cornerRadius: cornerRadius, surfaceHidden: surfaceHidden)
             }
         }
     }
 
-    private func artworkSurface(size: CGFloat, cornerRadius: CGFloat? = nil) -> some View {
+    private func artworkSurface(size: CGFloat, cornerRadius: CGFloat? = nil, surfaceHidden: Bool = false) -> some View {
         ZStack {
             Rectangle()
                 .fill(.white.opacity(0.06))
@@ -1399,6 +1400,11 @@ struct NowPlayingView: View {
         .modifier(PlayerArtworkFrame(size: size, style: .detail, cornerRadius: cornerRadius))
         .shadow(color: .black.opacity(0.45), radius: 36, y: 18)
         .animation(.easeIn(duration: 0.25), value: artworkImage != nil)
+        // Motion cover fills the page behind this layout; hide the still
+        // cover so the two artworks do not overlap. The frame stays, so
+        // swipe/tap gestures and the two-line lyrics keep their places.
+        .opacity(surfaceHidden ? 0 : 1)
+        .animation(.easeInOut(duration: 0.35), value: surfaceHidden)
         .scaleEffect(player.isPlaying ? 1 : 0.95)
         .animation(AppAnimation.bouncy, value: player.isPlaying)
     }
