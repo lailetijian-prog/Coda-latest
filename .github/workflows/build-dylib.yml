@@ -1,6 +1,8 @@
 name: Build CodaTweak dylib
 on:
   workflow_dispatch:
+  push:
+    branches: [dylib-player-enhancements]
 jobs:
   dylib:
     runs-on: macos-26
