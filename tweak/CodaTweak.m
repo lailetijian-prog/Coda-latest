@@ -144,11 +144,25 @@ static NSArray<CTLyricLine *> *CTParseLRC(NSString *lrc) {
     CGPoint t = [(UIPanGestureRecognizer *)pan translationInView:nil];
     if (fabs(t.x) < 70 || fabs(t.x) < fabs(t.y) * 1.5) return;
     if (!CTPlayerVisible()) return;
-    // Only swipes ending in the upper (artwork) half count.
-    if ([pan locationInView:nil].y > pan.view.bounds.size.height * 0.55) return;
+    // Restrict the gesture to the actual SwiftUI artwork accessibility frame.
+    // A screen-half heuristic can steal gestures from the title, lyric and controls.
+    id artwork = CTFind(pan.view, @"portraitLargeArtwork",
+                        @selector(accessibilityIdentifier));
+    if (!artwork) return;
+    CGRect artworkFrame = CGRectNull;
+    if ([artwork isKindOfClass:UIView.class]) {
+        UIView *view = (UIView *)artwork;
+        artworkFrame = [view convertRect:view.bounds toView:pan.view];
+    } else if ([artwork respondsToSelector:@selector(accessibilityFrame)]) {
+        artworkFrame = [(UIAccessibilityElement *)artwork accessibilityFrame];
+        artworkFrame = [pan.view convertRect:artworkFrame fromView:nil];
+    }
+    CGPoint endPoint = [pan locationInView:pan.view];
+    if (CGRectIsNull(artworkFrame) || !CGRectContainsPoint(artworkFrame, endPoint)) return;
     NSString *label = t.x < 0 ? @"下一首" : @"上一首";
     id button = CTFind(pan.view, label, @selector(accessibilityLabel));
-    [button accessibilityActivate];
+    if ([button respondsToSelector:@selector(accessibilityActivate)])
+        [button accessibilityActivate];
 }
 
 // Run alongside the app's own recognizers (sheet dismiss, sliders).
