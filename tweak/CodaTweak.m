@@ -13,11 +13,14 @@
 // timing; immersive lyrics page cannot be forced non-fullscreen.
 #import <UIKit/UIKit.h>
 #import <MediaPlayer/MediaPlayer.h>
+#import <float.h>
 
 // ---------- accessibility tree search ----------
 
 static id CTFind(id root, NSString *value, SEL getter) {
-    if ([[root performSelector:getter] isEqualToString:value]) return root;
+    if (!root || !value || !getter || ![root respondsToSelector:getter]) return nil;
+    id candidate = [root performSelector:getter];
+    if ([candidate isKindOfClass:NSString.class] && [candidate isEqualToString:value]) return root;
     for (id child in [root accessibilityElements] ?: @[]) {
         id hit = CTFind(child, value, getter);
         if (hit) return hit;
@@ -158,7 +161,10 @@ static NSArray<CTLyricLine *> *CTParseLRC(NSString *lrc) {
         artworkFrame = [pan.view convertRect:artworkFrame fromView:nil];
     }
     CGPoint endPoint = [pan locationInView:pan.view];
-    if (CGRectIsNull(artworkFrame) || !CGRectContainsPoint(artworkFrame, endPoint)) return;
+    CGPoint startPoint = CGPointMake(endPoint.x - t.x, endPoint.y - t.y);
+    if (CGRectIsNull(artworkFrame) ||
+        !CGRectContainsPoint(artworkFrame, startPoint) ||
+        !CGRectContainsPoint(artworkFrame, endPoint)) return;
     NSString *label = t.x < 0 ? @"下一首" : @"上一首";
     id button = CTFind(pan.view, label, @selector(accessibilityLabel));
     if ([button respondsToSelector:@selector(accessibilityActivate)])
