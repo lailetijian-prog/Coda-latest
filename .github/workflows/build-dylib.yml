@@ -2,13 +2,15 @@ name: Build CodaTweak dylib
 on:
   workflow_dispatch:
   push:
-    branches: [dylib-player-enhancements]
+    branches:
+      - dylib-player-enhancements
 jobs:
   dylib:
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
       - name: Compile arm64 dylib
+        shell: bash
         run: |
           set -euo pipefail
           SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
@@ -21,29 +23,7 @@ jobs:
           file CodaTweak.dylib
           otool -L CodaTweak.dylib
           mkdir -p CodaTweakPackage
-          cp CodaTweak.dylib tweak/CodaTweak.plist CodaTweakPackage/
-          cat > CodaTweakPackage/README.txt <<'EOF'
-CodaTweak arm64 injection package
-Target bundle: wow.caicai.coda
-Minimum iOS: 16.0
-
-Contents:
-- CodaTweak.dylib: arm64 dynamic library
-- CodaTweak.plist: Substrate/ElleKit bundle filter
-
-This is an injection payload, not an IPA and not a standalone installable app.
-It must be injected into a compatible, re-signed Coda IPA or loaded by a
-compatible jailbreak injection environment. Ad-hoc codesigning on the build
-runner is not a device-installation signature.
-
-Current implemented behavior:
-- artwork-area horizontal gesture detection and transport activation
-- two-line external synced-LRC overlay (LRCLIB), not Coda's private native lyric cursor
-
-Not yet implemented:
-- native SwiftUI cover resizing/re-layout as a true independent tweak
-- direct access to Coda's native lyric cursor
-EOF
+          cp CodaTweak.dylib tweak/CodaTweak.plist tweak/INJECTION-README.txt CodaTweakPackage/
           ditto -c -k --sequesterRsrc --keepParent CodaTweakPackage CodaTweak-arm64.zip
       - uses: actions/upload-artifact@v4
         with:
