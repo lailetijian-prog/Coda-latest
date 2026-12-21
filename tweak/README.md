@@ -66,3 +66,5 @@ tested on-device.
 
 
 Build note: CoreGraphics is explicitly linked for CGRect hit-testing symbols.
+
+Packaging workflow now emits CodaTweak-arm64.zip with the loader filter and usage note.
