@@ -40,3 +40,26 @@ LRCLIB 中文曲库覆盖不如原生歌词，匹配不到时不显示。
 
 注：`~/workspace/coda-tweak/` 是之前的旧工程，本骨架放在
 `~/workspace/coda-tweak-overlay/`，两者不要混。
+
+
+## 2026-12-22 extraction work (branch: `dylib-player-enhancements`)
+
+Baseline: the user's 2026-12-18 IPA build, source commit
+`81342c2c95eea80b11fef1abc74fc19c154944a8`.
+
+First safety correction: the global pan recognizer no longer treats the
+upper 55% of the screen as the artwork. It now requires the gesture to end
+inside the SwiftUI accessibility element `portraitLargeArtwork`, then
+activates the existing previous/next transport accessibility action. If that
+element is absent, the tweak does nothing rather than hijacking gestures on
+other player controls.
+
+Important remaining engineering gap: this correction does **not** yet make
+the artwork smaller or provide the native two-line lyric view. The IPA's
+SwiftUI source shows that the native lyric pair reads
+`PlayerService.shared.lyricsCursor` and exposes a combined accessibility
+label, while the app's player service and lyric cursor are Swift-only types.
+The current ObjC overlay's LRCLIB lookup is not equivalent to native lyrics.
+Do not describe the current dylib as feature-complete until the cover
+replacement/layout and native lyric synchronization are implemented and
+tested on-device.
