@@ -14,7 +14,7 @@ jobs:
           SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
           clang -arch arm64 -isysroot "$SDK" -miphoneos-version-min=16.0 \
             -fobjc-arc -fmodules -Wall -Wextra -Werror=return-type \
-            -dynamiclib -framework UIKit -framework MediaPlayer -framework Foundation \
+            -dynamiclib -framework UIKit -framework CoreGraphics -framework MediaPlayer -framework Foundation \
             -install_name @rpath/CodaTweak.dylib \
             -o CodaTweak.dylib tweak/CodaTweak.m
           codesign -f -s - CodaTweak.dylib
