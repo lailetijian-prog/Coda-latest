@@ -63,3 +63,6 @@ The current ObjC overlay's LRCLIB lookup is not equivalent to native lyrics.
 Do not describe the current dylib as feature-complete until the cover
 replacement/layout and native lyric synchronization are implemented and
 tested on-device.
+
+
+Build note: CoreGraphics is explicitly linked for CGRect hit-testing symbols.
