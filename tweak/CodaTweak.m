@@ -14,6 +14,7 @@
 #import <UIKit/UIKit.h>
 #import <MediaPlayer/MediaPlayer.h>
 #import <float.h>
+#import <dlfcn.h>
 
 // ---------- accessibility tree search ----------
 
@@ -44,10 +45,13 @@ static UIWindow *CTKeyWindow(void) {
     return UIApplication.sharedApplication.keyWindow;
 }
 
+static CGRect CTArtworkFrame(UIView *root);
 static BOOL CTPlayerVisible(void) {
     UIWindow *w = CTKeyWindow();
-    return w && CTFind(w, @"portraitNowPlaying",
-                       @selector(accessibilityIdentifier)) != nil;
+    if (!w) return NO;
+    if (CTFind(w, @"portraitNowPlaying",
+               @selector(accessibilityIdentifier))) return YES;
+    return !CGRectIsNull(CTArtworkFrame(w));
 }
 
 // ---------- LRC parsing ----------
@@ -87,6 +91,26 @@ static NSArray<CTLyricLine *> *CTParseLRC(NSString *lrc) {
              : a.time > b.time ? NSOrderedDescending : NSOrderedSame;
     }];
     return lines;
+}
+
+// Largest square-ish image view in upper 65% = player artwork.
+static UIImageView *CTArtworkView(UIView *root) {
+    UIImageView *best = nil; CGFloat bestArea = 0;
+    NSMutableArray *stack = [NSMutableArray arrayWithObject:root];
+    while (stack.count) {
+        UIView *v = stack.lastObject; [stack removeLastObject];
+        [stack addObjectsFromArray:v.subviews];
+        if (![v isKindOfClass:UIImageView.class] || v.hidden) continue;
+        CGRect f = [v convertRect:v.bounds toView:root];
+        CGFloat area = f.size.width * f.size.height;
+        if (f.size.width > 220 && f.origin.y < root.bounds.size.height * 0.65 &&
+            area > bestArea) { best = (UIImageView *)v; bestArea = area; }
+    }
+    return best;
+}
+static CGRect CTArtworkFrame(UIView *root) {
+    UIImageView *v = CTArtworkView(root);
+    return v ? [v convertRect:v.bounds toView:root] : CGRectNull;
 }
 
 // ---------- tweak ----------
@@ -162,9 +186,28 @@ static NSArray<CTLyricLine *> *CTParseLRC(NSString *lrc) {
     }
     CGPoint endPoint = [pan locationInView:pan.view];
     CGPoint startPoint = CGPointMake(endPoint.x - t.x, endPoint.y - t.y);
+    if (CGRectIsNull(artworkFrame))
+        artworkFrame = CTArtworkFrame(pan.view);
     if (CGRectIsNull(artworkFrame) ||
-        !CGRectContainsPoint(artworkFrame, startPoint) ||
-        !CGRectContainsPoint(artworkFrame, endPoint)) return;
+        !CGRectContainsPoint(artworkFrame, startPoint)) return;
+    // Direct Swift call: symbols verified present in 0.1.8 beta2.
+    // a11y button lookup was the run9 failure (elements lazy w/o VoiceOver).
+    typedef void *(*CTSharedFn)(void);
+    typedef void (*CTSkipFn)(void *);
+    static CTSharedFn sharedFn; static CTSkipFn nextFn, prevFn;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        sharedFn = (CTSharedFn)dlsym(RTLD_DEFAULT,
+            "_$s8CodaCore13PlayerServiceC6sharedACvpZ");
+        nextFn = (CTSkipFn)dlsym(RTLD_DEFAULT,
+            "_$s8CodaCore13PlayerServiceC4nextyyF");
+        prevFn = (CTSkipFn)dlsym(RTLD_DEFAULT,
+            "_$s8CodaCore13PlayerServiceC8previousyyF");
+    });
+    if (sharedFn && nextFn && prevFn) {
+        void *player = sharedFn();
+        if (player) { (t.x < 0 ? nextFn : prevFn)(player); return; }
+    }
     NSString *label = t.x < 0 ? @"下一首" : @"上一首";
     id button = CTFind(pan.view, label, @selector(accessibilityLabel));
     if ([button respondsToSelector:@selector(accessibilityActivate)])
@@ -184,12 +227,12 @@ static NSArray<CTLyricLine *> *CTParseLRC(NSString *lrc) {
     [self.overlay removeFromSuperview];
     UIView *box = [UIView new];
     box.userInteractionEnabled = NO;
-    box.backgroundColor = [UIColor.blackColor colorWithAlphaComponent:0.35];
+    box.backgroundColor = UIColor.clearColor;
     box.layer.cornerRadius = 12;
     box.translatesAutoresizingMaskIntoConstraints = NO;
 
     UILabel *cur = [UILabel new];
-    cur.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
+    cur.font = [UIFont systemFontOfSize:20 weight:UIFontWeightSemibold];
     cur.textColor = UIColor.whiteColor;
     cur.textAlignment = NSTextAlignmentCenter;
     cur.numberOfLines = 1;
@@ -198,8 +241,8 @@ static NSArray<CTLyricLine *> *CTParseLRC(NSString *lrc) {
     cur.translatesAutoresizingMaskIntoConstraints = NO;
 
     UILabel *next = [UILabel new];
-    next.font = [UIFont systemFontOfSize:14];
-    next.textColor = [UIColor.whiteColor colorWithAlphaComponent:0.65];
+    next.font = [UIFont systemFontOfSize:15];
+    next.textColor = [UIColor.whiteColor colorWithAlphaComponent:0.55];
     next.textAlignment = NSTextAlignmentCenter;
     next.numberOfLines = 1;
     next.adjustsFontSizeToFitWidth = YES;
@@ -318,6 +361,23 @@ static NSArray<CTLyricLine *> *CTParseLRC(NSString *lrc) {
         if (self.lines[i].time <= pos) idx = i; else break;
     }
     [self ensureOverlayInWindow:w];
+    // GPT ipa8 layout: cover shrinks, two lines sit under it.
+    UIImageView *art = CTArtworkView(w);
+    if (art) {
+        if (CGAffineTransformIsIdentity(art.transform)) {
+            CGFloat h = art.bounds.size.height;
+            art.transform = CGAffineTransformTranslate(
+                CGAffineTransformMakeScale(0.82, 0.82), 0, -h * 0.10);
+        }
+        CGRect f = [art convertRect:art.bounds toView:w];
+        // scaled visual bottom
+        CGFloat visualBottom = f.origin.y + f.size.height * 0.82;
+        for (NSLayoutConstraint *c in w.constraints)
+            if (c.firstItem == self.overlay &&
+                c.firstAttribute == NSLayoutAttributeBottom) {
+                c.constant = -(w.bounds.size.height - visualBottom - 76);
+            }
+    }
     self.overlay.hidden = NO;
     self.currentLabel.text = idx >= 0 ? self.lines[idx].text : @"♪";
     self.nextLabel.text = (idx + 1 < (NSInteger)self.lines.count)
