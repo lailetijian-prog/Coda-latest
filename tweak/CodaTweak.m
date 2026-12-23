@@ -384,3 +384,5 @@ static CGRect CTArtworkFrame(UIView *root) {
         ? self.lines[idx + 1].text : @"";
 }
 @end
+
+// rebuild trigger 2026-12-24
