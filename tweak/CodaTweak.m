@@ -386,3 +386,4 @@ static CGRect CTArtworkFrame(UIView *root) {
 @end
 
 // rebuild trigger 2026-12-24
+// retry 2
